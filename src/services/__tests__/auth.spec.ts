@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isLogin } from '@/utils/auth'
 
 afterEach(() => {
-  sessionStorage.clear()
+  localStorage.clear()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.resetModules()

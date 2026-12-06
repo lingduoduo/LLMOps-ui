@@ -6,7 +6,7 @@ const signIn = () =>
   setCredential({ access_token: 'test-token', expire_at: Math.floor(Date.now() / 1000) + 3600 })
 
 afterEach(() => {
-  sessionStorage.clear()
+  localStorage.clear()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -29,7 +29,7 @@ describe('request', () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => json({ code: 'success' }))
     vi.stubGlobal('fetch', fetch)
     await get('/test')
-    sessionStorage.clear()
+    localStorage.clear()
     await get('/test')
     expect(new Headers(fetch.mock.calls[0][1]?.headers).get('Authorization')).toBe(
       'Bearer test-token',

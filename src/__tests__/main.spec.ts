@@ -34,7 +34,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   app?.unmount()
   document.body.innerHTML = ''
-  sessionStorage.clear()
+  localStorage.clear()
   vi.resetModules()
 })
 

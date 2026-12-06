@@ -23,7 +23,7 @@ beforeEach(async () => {
   await router.push('/test-start')
 })
 afterEach(() => {
-  sessionStorage.clear()
+  localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -63,7 +63,7 @@ describe('protected navigation', () => {
   })
 
   it('rejects expired persisted credentials', async () => {
-    sessionStorage.setItem(
+    localStorage.setItem(
       'llmops.credential',
       JSON.stringify({ access_token: 'expired', expire_at: 1 }),
     )
