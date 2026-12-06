@@ -1,8 +1,19 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import type { App } from 'vue'
 
 let app: App | undefined
+// Loading the whole app and Arco for the first time takes over 5s when the full suite runs in
+// parallel. Warm the module cache here, with a longer limit, so each test only mounts the app.
+beforeAll(async () => {
+  await Promise.all([
+    import('@arco-design/web-vue'),
+    import('@arco-design/web-vue/es/icon'),
+    import('@/App.vue'),
+    import('@/router'),
+  ])
+  vi.resetModules()
+}, 30000)
 beforeEach(() => {
   // The router guard loads the account on the first protected page.
   vi.stubGlobal(
