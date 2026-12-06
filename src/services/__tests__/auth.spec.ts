@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isLogin } from '@/utils/auth'
 
 afterEach(() => {
   sessionStorage.clear()
@@ -14,10 +13,10 @@ describe('dev admin login', () => {
     vi.stubGlobal('fetch', fetch)
     const { isDevSession, logout, passwordLogin } = await import('../auth')
     await passwordLogin('admin', 'admin')
-    expect(isLogin()).toBe(true)
     expect(isDevSession()).toBe(true)
     await logout()
     expect(fetch).not.toHaveBeenCalled()
+    expect(isDevSession()).toBe(false)
   })
 
   it('is disabled outside the dev server', async () => {
@@ -27,9 +26,9 @@ describe('dev admin login', () => {
         new Response(JSON.stringify({ code: 'fail', message: 'Invalid credentials', data: {} })),
     )
     vi.stubGlobal('fetch', fetch)
-    const { passwordLogin } = await import('../auth')
+    const { isDevSession, passwordLogin } = await import('../auth')
     await expect(passwordLogin('admin', 'admin')).rejects.toThrow('Invalid credentials')
     expect(fetch).toHaveBeenCalledOnce()
-    expect(isLogin()).toBe(false)
+    expect(isDevSession()).toBe(false)
   })
 })

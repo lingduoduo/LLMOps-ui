@@ -78,9 +78,7 @@ it('discards stale loads after refresh', async () => {
   wrapper.unmount()
 })
 
-it('does not refresh secrets after a mutation completes in a different session', async () => {
-  const { setCredential, clearCredential } = await import('@/utils/auth')
-  setCredential({ access_token: 'first', expire_at: Date.now() / 1000 + 1000 })
+it('does not refresh secrets after a mutation completes after leaving the page', async () => {
   vi.mocked(service.getApiKeys).mockResolvedValue(result())
   let resolve!: (value: Awaited<ReturnType<typeof service.createApiKey>>) => void
   vi.mocked(service.createApiKey).mockImplementation(
@@ -93,13 +91,10 @@ it('does not refresh secrets after a mutation completes in a different session',
   await flushPromises()
   await wrapper.get('[data-testid="create"]').trigger('click')
   await wrapper.get('form').trigger('submit')
-  setCredential({ access_token: 'second', expire_at: Date.now() / 1000 + 1000 })
+  wrapper.unmount()
   resolve({ code: 'success', message: '', data: null })
   await flushPromises()
   expect(service.getApiKeys).toHaveBeenCalledTimes(1)
-  expect(wrapper.text()).not.toContain('API key created.')
-  wrapper.unmount()
-  clearCredential()
 })
 
 it('preserves the row and edit form when update or status changes fail', async () => {

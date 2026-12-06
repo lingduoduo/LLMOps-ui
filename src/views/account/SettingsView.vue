@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useAccountStore } from '@/stores/account'
-import { getAccessToken } from '@/utils/auth'
 import { isDevSession } from '@/services/auth'
 import { updateAccountAvatar, updateAccountName, updateAccountPassword } from '@/services/account'
 
@@ -67,7 +66,6 @@ async function save(action: Action) {
     }
   }
   const accountId = store.account?.id
-  const token = getAccessToken()
   if (!accountId) {
     errors[action] = 'Your account is unavailable. Please sign in again.'
     return
@@ -77,7 +75,7 @@ async function save(action: Action) {
       'Account changes require a backend account. Sign in with your email to save changes.'
     return
   }
-  const current = () => active && store.account?.id === accountId && getAccessToken() === token
+  const current = () => active && store.account?.id === accountId
   pending[action] = true
   try {
     const mutate = {

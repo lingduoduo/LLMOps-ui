@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { GetCurrentUserResponse } from '@/models/account'
 import { get } from '@/utils/request'
-import { getAccessToken } from '@/utils/auth'
 import { DEV_ACCOUNT, isDevSession } from '@/services/auth'
 
 export const useAccountStore = defineStore('account', () => {
@@ -12,9 +11,7 @@ export const useAccountStore = defineStore('account', () => {
       account.value = DEV_ACCOUNT
       return
     }
-    const accessToken = getAccessToken()
     const response = await get<GetCurrentUserResponse>('/account')
-    if (!accessToken || getAccessToken() !== accessToken) return
     if (
       !response.data ||
       typeof response.data.id !== 'string' ||

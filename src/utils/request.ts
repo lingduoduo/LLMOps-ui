@@ -1,198 +1,228 @@
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
+import { Message } from '@arco-design/web-vue'
 import { apiPrefix, httpCode } from '@/config'
-import { clearCredential, getAccessToken } from '@/utils/auth'
 
+// 1. Timeout is 100s
 const TIME_OUT = 100000
 
-// Defaults for every request; per-request options override them.
-const BASE_FETCH_OPTIONS: RequestInit = { credentials: 'include' }
+// 2. Base configuration
+const baseFetchOptions = {
+  method: 'GET',
+  mode: 'cors',
+  credentials: 'include',
+  headers: new Headers({
+    'Content-Type': 'application/json',
+  }),
+  redirect: 'follow',
+}
 
+// 3. fetch option types
 type FetchOptionType = Omit<RequestInit, 'body'> & {
-  auth?: boolean
-  params?: Record<string, string | number | boolean | null | undefined>
-  body?: BodyInit | Record<string, unknown> | null
+  params?: Record<string, any>
+  body?: BodyInit | Record<string, any> | null
 }
 
-export class RequestError extends Error {
-  constructor(
-    message: string,
-    public readonly status?: number,
-    public readonly code?: string,
-  ) {
-    super(message)
-    this.name = 'RequestError'
-  }
-}
+// 4. Wrap the base fetch request
+const baseFetch = <T>(url: string, fetchOptions: FetchOptionType): Promise<T> => {
+  // 5. Merge all configuration options
+  const options: typeof baseFetchOptions & FetchOptionType = Object.assign(
+    {},
+    baseFetchOptions,
+    fetchOptions,
+  )
 
-// Prefixes the API base and appends params before any fragment, skipping empty values.
-const buildUrl = (url: string, params: FetchOptionType['params']) => {
-  const requestUrl = `${apiPrefix}${url.startsWith('/') ? url : `/${url}`}`
-  const search = new URLSearchParams()
-  Object.entries(params ?? {}).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) search.append(key, String(value))
-  })
-  const query = search.toString()
-  if (!query) return requestUrl
-  const [path, fragment] = requestUrl.split('#', 2)
-  const separator = path.includes('?') ? '&' : '?'
-  return `${path}${separator}${query}${fragment === undefined ? '' : `#${fragment}`}`
-}
+  // 6. Build the URL
+  let urlWithPrefix = `${apiPrefix}${url.startsWith('/') ? url : `/${url}`}`
 
-// Plain objects are sent as JSON; FormData, Blob, strings, etc. pass through untouched.
-const encodeBody = (body: FetchOptionType['body'], headers: Headers) => {
-  if (!body || typeof body !== 'object') return body
-  const prototype = Object.getPrototypeOf(body)
-  if (prototype !== Object.prototype && prototype !== null) return body as BodyInit
-  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
-  return JSON.stringify(body)
-}
+  // 7. Destructure the request method, params and body
+  const { method, params, body } = options
 
-const fetchResponse = async <T>(
-  url: string,
-  options: FetchOptionType,
-  consume: (response: Response) => Promise<T>,
-): Promise<T> => {
-  const { params, body, signal, auth = true, ...fetchOptions } = options
-  const requestUrl = buildUrl(url, params)
-  const headers = new Headers(fetchOptions.headers)
-  const accessToken = auth ? getAccessToken() : null
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
-  const requestBody = encodeBody(body, headers)
-
-  const controller = new AbortController()
-  const abort = () => controller.abort(signal?.reason)
-  if (signal?.aborted) abort()
-  else signal?.addEventListener('abort', abort, { once: true })
-  const timer = setTimeout(() => {
-    controller.abort(new RequestError('Request timed out. Please try again.'))
-  }, TIME_OUT)
-
-  try {
-    const response = await globalThis.fetch(requestUrl, {
-      ...BASE_FETCH_OPTIONS,
-      ...fetchOptions,
-      headers,
-      body: requestBody,
-      signal: controller.signal,
+  // 8. If the request is GET and params were passed
+  if (method === 'GET' && params) {
+    const paramsArray: string[] = []
+    Object.keys(params).forEach((key) => {
+      paramsArray.push(`${key}=${encodeURIComponent(params[key])}`)
     })
-    // Also discard responses from transports that complete despite cancellation.
-    controller.signal.throwIfAborted()
-    if (!response.ok) {
-      let message = `Request failed (${response.status})`
-      try {
-        const error: unknown = await response.json()
-        if (
-          error &&
-          typeof error === 'object' &&
-          'message' in error &&
-          typeof error.message === 'string'
-        ) {
-          message = error.message || message
-        }
-      } catch {
-        // Non-JSON error pages still produce a useful HTTP error.
-      }
-      throw new RequestError(
-        message,
-        response.status,
-        response.status === 401 ? httpCode.unauthorized : undefined,
-      )
+    if (urlWithPrefix.search(/\?/) === -1) {
+      urlWithPrefix += `?${paramsArray.join('&')}`
+    } else {
+      urlWithPrefix += `&${paramsArray.join('&')}`
     }
-    return await consume(response)
-  } catch (cause) {
-    if (cause instanceof RequestError && cause.code === httpCode.unauthorized && auth) {
-      const currentToken = getAccessToken()
-      // A late failure must not invalidate a newly established session.
-      if (!currentToken || currentToken === accessToken) clearCredential()
-    }
-    controller.signal.throwIfAborted()
-    throw cause
-  } finally {
-    clearTimeout(timer)
-    signal?.removeEventListener('abort', abort)
+
+    delete options.params
   }
+
+  // 9. Handle the data sent by POST
+  if (body) {
+    options.body = JSON.stringify(body)
+  }
+
+  // 10. Start two Promises at once (two operations; whichever returns first wins)
+  return Promise.race([
+    // 11. Use a timer to detect a timeout
+    new Promise((resolve, reject) => {
+      setTimeout(() => {
+        reject('Request timed out')
+      }, TIME_OUT)
+    }),
+    // 12. Send the normal request
+    new Promise((resolve, reject) => {
+      globalThis
+        .fetch(urlWithPrefix, options as RequestInit)
+        .then(async (res) => {
+          const json = await res.json()
+          if (json.code === httpCode.success) {
+            resolve(json)
+          } else {
+            Message.error(json.message)
+            reject(new Error(json.message))
+          }
+        })
+        .catch((err) => {
+          Message.error(err.message)
+          reject(err)
+        })
+    }),
+  ]) as Promise<T>
 }
 
-const readJson = async <T>(response: Response): Promise<T> => {
-  if (response.status === 204) return undefined as T
-  let data: unknown
-  try {
-    data = await response.json()
-  } catch {
-    throw new RequestError('The server returned an invalid JSON response.', response.status)
-  }
-  if (data && typeof data === 'object' && 'code' in data && data.code !== httpCode.success) {
-    const message =
-      'message' in data && typeof data.message === 'string' && data.message
-        ? data.message
-        : 'The request failed.'
-    throw new RequestError(message, response.status, String(data.code))
-  }
-  return data as T
-}
-
-export const request = <T>(url: string, options: FetchOptionType = {}): Promise<T> =>
-  fetchResponse(url, options, readJson<T>)
-
-export type StreamEvent = { event: string; data: unknown }
-
-export const stream = (
+// 5. Wrap a POST-based SSE (streaming event response) request
+export const ssePost = async (
   url: string,
-  options: FetchOptionType,
-  onEvent: (event: StreamEvent) => void,
-) =>
-  fetchResponse(url, { ...options, method: 'POST' }, async (response) => {
-    if (!response.headers.get('Content-Type')?.includes('text/event-stream')) {
-      await readJson(response)
-      throw new RequestError('The server did not return a debug event stream.')
-    }
-    if (!response.body) throw new RequestError('The server returned an empty event stream.')
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    const dispatch = (block: string) => {
-      let event = 'message'
-      const data: string[] = []
-      block.split('\n').forEach((line) => {
-        if (line.startsWith('event:')) event = line.slice(6).trim()
-        if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''))
-      })
-      if (!data.length) return
-      let parsed: unknown
+  fetchOptions: FetchOptionType,
+  onData: (data: { [key: string]: any }) => void,
+) => {
+  // 5.1 Build the base fetch request configuration
+  const options = Object.assign({}, baseFetchOptions, { method: 'POST' }, fetchOptions)
+
+  // 5.2 Build the request URL
+  const urlWithPrefix = `${apiPrefix}${url.startsWith('/') ? url : `/${url}`}`
+
+  // 5.3 Destructure the body and process its data
+  const { body } = fetchOptions
+  if (body) options.body = JSON.stringify(body)
+
+  // 5.4 Send the fetch request and handle the streaming event response
+  const response = await globalThis.fetch(urlWithPrefix, options as RequestInit)
+  return handleStream(response, onData)
+}
+
+const handleStream = (response: Response, onData: (data: { [key: string]: any }) => void) => {
+  // 1. Check that the network request succeeded
+  if (!response.ok) throw new Error('Network request failed')
+
+  // 2. Create the reader and decoder
+  const reader = response.body?.getReader()
+  const decoder = new TextDecoder('utf-8')
+  let buffer = ''
+
+  // 3. Build the read function that reads the data
+  const read = () => {
+    let hasError = false
+    reader?.read().then((result: any) => {
+      if (result.done) return
+
+      buffer += decoder.decode(result.value, { stream: true })
+      const lines = buffer.split('\n')
+
+      let event = ''
+      let data = ''
+
       try {
-        parsed = JSON.parse(data.join('\n'))
-      } catch {
-        throw new RequestError('The server returned an invalid debug event.')
+        lines.forEach((line) => {
+          line = line.trim()
+          if (line.startsWith('event:')) {
+            event = line.slice(6).trim()
+          } else if (line.startsWith('data:')) {
+            data = line.slice(5).trim()
+          }
+
+          // Each event ends with a blank line; only when both event and data are present has one streaming event been fully received
+          if (line === '') {
+            if (event !== '' && data !== '') {
+              onData({
+                event: event,
+                data: JSON.parse(data),
+              })
+              event = ''
+              data = ''
+            }
+          }
+        })
+        buffer = lines.pop() || ''
+      } catch (e) {
+        hasError = true
       }
-      onEvent({ event, data: parsed })
+
+      if (!hasError) read()
+    })
+  }
+
+  // 4. Call read to start fetching the data
+  read()
+}
+
+export const upload = <T>(url: string, options: Record<string, any> = {}): Promise<T> => {
+  // 1. Build the request URL
+  const urlWithPrefix = `${apiPrefix}${url.startsWith('/') ? url : `/${url}`}`
+
+  // 2. Build the xhr request configuration
+  const defaultOptions = {
+    method: 'POST',
+    url: urlWithPrefix,
+    headers: {},
+    data: {},
+  }
+  options = {
+    ...defaultOptions,
+    ...options,
+    headers: { ...defaultOptions.headers, ...options.headers },
+  }
+
+  // 3. Create a promise and upload the file with xhr
+  return new Promise((resolve, reject) => {
+    // 4. Create the xhr instance
+    const xhr = new XMLHttpRequest()
+
+    // 5. Open the xhr request and set the headers
+    xhr.open(options.method, options.url)
+    for (const key in options.headers) {
+      xhr.setRequestHeader(key, options.headers[key])
     }
-    let finished = false
-    try {
-      while (!finished) {
-        const { value, done } = await reader.read()
-        finished = done
-        options.signal?.throwIfAborted()
-        buffer += decoder.decode(value, { stream: !done })
-        buffer = buffer.replace(/\r\n/g, '\n')
-        let boundary: number
-        while ((boundary = buffer.indexOf('\n\n')) !== -1) {
-          dispatch(buffer.slice(0, boundary))
-          buffer = buffer.slice(boundary + 2)
+
+    // 6. Set the xhr response type and send credentials (e.g. cookies)
+    xhr.withCredentials = true
+    xhr.responseType = 'json'
+
+    // 7. Listen for xhr state changes and return the data
+    xhr.onreadystatechange = () => {
+      // 8. readyState 4 means the transfer has finished (success or failure)
+      if (xhr.readyState === 4) {
+        // 9. Check the status code; HTTP 200 means the request succeeded
+        if (xhr.status === 200) {
+          resolve(xhr.response)
+        } else {
+          reject(xhr)
         }
       }
-    } finally {
-      await reader.cancel().catch(() => {})
-      reader.releaseLock()
     }
+
+    // 10. Add the xhr progress listener
+    xhr.upload.onprogress = options.onprogress
+
+    // 11. Send the request
+    xhr.send(options.data)
   })
+}
 
-export const get = <T>(url: string, options: FetchOptionType = {}) =>
-  request<T>(url, { ...options, method: 'GET' })
+export const request = <T>(url: string, options = {}) => {
+  return baseFetch<T>(url, options)
+}
 
-export const post = <T>(url: string, options: FetchOptionType = {}) =>
-  request<T>(url, { ...options, method: 'POST' })
+export const get = <T>(url: string, options = {}) => {
+  return request<T>(url, Object.assign({}, options, { method: 'GET' }))
+}
 
-// Upload multipart form data (e.g. an image or file) with the same auth, timeout and error handling as post.
-export const upload = <T>(url: string, options: { data: FormData } & FetchOptionType) => {
-  const { data, ...rest } = options
-  return request<T>(url, { ...rest, method: 'POST', body: data })
+export const post = <T>(url: string, options = {}) => {
+  return request<T>(url, Object.assign({}, options, { method: 'POST' }))
 }
