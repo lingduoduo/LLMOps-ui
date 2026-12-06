@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { getAccessToken } from '@/utils/auth'
 import type { GetApiKeysWithPageResponse } from '@/models/api-key'
 import {
   getApiKeys,
@@ -31,7 +30,6 @@ let readController: AbortController | undefined
 let writeController: AbortController | undefined
 async function load(target = page.value) {
   const version = ++generation
-  const session = getAccessToken()
   readController?.abort()
   readController = new AbortController()
   loading.value = true
@@ -40,7 +38,7 @@ async function load(target = page.value) {
   keys.value = []
   try {
     const data = await getApiKeys(target, readController.signal)
-    if (!alive || version !== generation || session !== getAccessToken()) return
+    if (!alive || version !== generation) return
     if (data.list.length === 0 && target > 1) {
       await load(target - 1)
       return
@@ -50,7 +48,7 @@ async function load(target = page.value) {
     totalPages.value = data.paginator.total_page
     total.value = data.paginator.total_record
   } catch (cause) {
-    if (alive && version === generation && session === getAccessToken())
+    if (alive && version === generation)
       error.value = cause instanceof Error ? cause.message : 'Could not load API keys.'
   } finally {
     if (alive && version === generation) loading.value = false
@@ -69,7 +67,6 @@ async function write(
   targetPage = page.value,
 ) {
   if (busy.value) return
-  const session = getAccessToken()
   busy.value = true
   error.value = ''
   notice.value = ''
@@ -80,7 +77,7 @@ async function write(
   loading.value = false
   try {
     await action(writeController.signal)
-    if (!alive || session !== getAccessToken()) {
+    if (!alive) {
       keys.value = []
       revealed.value = new Set()
       return
@@ -90,7 +87,7 @@ async function write(
     notice.value = success
     await load(targetPage)
   } catch (cause) {
-    if (alive && session === getAccessToken())
+    if (alive)
       error.value = cause instanceof Error ? cause.message : 'The change could not be saved.'
   } finally {
     if (alive) busy.value = false

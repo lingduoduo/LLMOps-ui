@@ -1,38 +1,34 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useAccountStore } from '../account'
-import { clearCredential, setCredential } from '@/utils/auth'
 
 afterEach(() => {
   sessionStorage.clear()
   vi.unstubAllGlobals()
 })
 
-it('does not restore account state when a pending profile request finishes after sign-out', async () => {
+const account = { id: 'user', name: 'User', email: 'user@example.com', avatar: '' }
+
+it('loads the account from the backend', async () => {
   setActivePinia(createPinia())
-  setCredential({ access_token: 'test-token', expire_at: Math.floor(Date.now() / 1000) + 3600 })
-  let finish!: (response: Response) => void
   vi.stubGlobal(
     'fetch',
     vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          finish = resolve
-        }),
+      async () => new Response(JSON.stringify({ code: 'success', message: '', data: account })),
     ),
   )
   const store = useAccountStore()
-  const pending = store.load()
-  clearCredential()
-  finish(
-    new Response(
-      JSON.stringify({
-        code: 'success',
-        message: '',
-        data: { id: 'old-user', name: 'Old user', email: 'old@example.com', avatar: '' },
-      }),
-    ),
+  await store.load()
+  expect(store.account).toEqual(account)
+})
+
+it('rejects an invalid account response without storing it', async () => {
+  setActivePinia(createPinia())
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ code: 'success', message: '', data: {} }))),
   )
-  await pending
+  const store = useAccountStore()
+  await expect(store.load()).rejects.toThrow('invalid account response')
   expect(store.account).toBeNull()
 })

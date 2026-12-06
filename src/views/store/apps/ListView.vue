@@ -7,7 +7,6 @@ import {
   getBuiltinAppCategories,
   addBuiltinAppToSpace,
 } from '@/services/builtin-app'
-import { getAccessToken } from '@/utils/auth'
 
 type BuiltinApp = GetBuiltinAppsResponse['data'][number]
 type BuiltinAppCategory = GetBuiltinAppCategoriesResponse['data'][number]
@@ -46,8 +45,7 @@ async function load() {
   readController?.abort()
   readController = new AbortController()
   const version = ++generation
-  const token = getAccessToken()
-  const current = () => active && generation === version && getAccessToken() === token
+  const current = () => active && generation === version
   loading.value = true
   error.value = ''
   try {
@@ -69,13 +67,11 @@ async function add(app: BuiltinApp) {
   if (adding.value) return
   adding.value = app.id
   addError.value = ''
-  const token = getAccessToken()
   try {
     const result = await addBuiltinAppToSpace(app.id, writeController.signal)
-    if (active && getAccessToken() === token)
-      await router.push({ name: 'space-apps-detail', params: { app_id: result.id } })
+    if (active) await router.push({ name: 'space-apps-detail', params: { app_id: result.id } })
   } catch (cause) {
-    if (active && getAccessToken() === token)
+    if (active)
       addError.value =
         cause instanceof Error ? cause.message : 'Unable to add this app. Please try again.'
   } finally {
