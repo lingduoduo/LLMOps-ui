@@ -12,17 +12,17 @@ const isValid = (credential: Credential | null): credential is Credential =>
   Number.isFinite(credential.expire_at) &&
   credential.expire_at > Date.now() / 1000
 
-// Store the credential for this browser tab
+// Store the credential, shared by every tab of this browser
 export const setCredential = (credential: Credential) => {
   if (!isValid(credential)) {
     throw new Error('The server returned an invalid or expired login credential.')
   }
-  sessionStorage.setItem(CREDENTIAL_KEY, JSON.stringify(credential))
+  localStorage.setItem(CREDENTIAL_KEY, JSON.stringify(credential))
 }
 
 // Remove the credential and tell the app the session has ended
 export const clearCredential = () => {
-  sessionStorage.removeItem(CREDENTIAL_KEY)
+  localStorage.removeItem(CREDENTIAL_KEY)
   window.dispatchEvent(new Event(SESSION_CLEARED_EVENT))
 }
 
@@ -30,14 +30,21 @@ export const clearCredential = () => {
 export const getAccessToken = (): string | null => {
   let credential: Credential | null = null
   try {
-    credential = JSON.parse(sessionStorage.getItem(CREDENTIAL_KEY) || 'null')
+    credential = JSON.parse(localStorage.getItem(CREDENTIAL_KEY) || 'null')
   } catch {
     // Corrupt browser state counts as signed out.
   }
   if (isValid(credential)) return credential.access_token
-  sessionStorage.removeItem(CREDENTIAL_KEY)
+  localStorage.removeItem(CREDENTIAL_KEY)
   return null
 }
 
 // Check whether the user is logged in
 export const isLogin = () => getAccessToken() !== null
+
+// Signing out in another tab removes the credential there, so end the session here too
+window.addEventListener('storage', (event) => {
+  if ((event.key === CREDENTIAL_KEY || event.key === null) && event.newValue === null) {
+    window.dispatchEvent(new Event(SESSION_CLEARED_EVENT))
+  }
+})

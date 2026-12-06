@@ -9,7 +9,7 @@ import { DEV_ACCOUNT, isDevSession } from '@/services/auth'
 let wrapper: VueWrapper | undefined
 afterEach(() => {
   wrapper?.unmount()
-  sessionStorage.clear()
+  localStorage.clear()
   vi.unstubAllGlobals()
 })
 

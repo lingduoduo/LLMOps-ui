@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useAccountStore } from '../account'
 
 afterEach(() => {
-  sessionStorage.clear()
+  localStorage.clear()
   vi.unstubAllGlobals()
 })
 
