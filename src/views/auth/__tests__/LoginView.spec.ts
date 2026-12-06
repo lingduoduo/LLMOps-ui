@@ -45,7 +45,7 @@ describe('password login', () => {
             JSON.stringify({
               code: 'success',
               message: '',
-              data: {},
+              data: { access_token: 'test-token', expire_at: Math.floor(Date.now() / 1000) + 3600 },
             }),
           )
         : new Response(
@@ -67,7 +67,7 @@ describe('password login', () => {
       password: 'password123',
     })
     expect(accountUrl).toBe('/api/account')
-    expect(accountOptions?.credentials).toBe('include')
+    expect(new Headers(accountOptions?.headers).get('Authorization')).toBe('Bearer test-token')
     expect(router.currentRoute.value.path).toBe('/space/apps')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })

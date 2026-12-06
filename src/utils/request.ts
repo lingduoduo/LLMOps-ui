@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { Message } from '@arco-design/web-vue'
 import { apiPrefix, httpCode } from '@/config'
+import { clearCredential, getAccessToken } from '@/utils/auth'
 
 // 1. Timeout is 100s
 const TIME_OUT = 100000
@@ -14,6 +15,14 @@ const baseFetchOptions = {
     'Content-Type': 'application/json',
   }),
   redirect: 'follow',
+}
+
+// Copy the headers and add the access token, so the shared base headers are never changed
+const withAuthorization = (headers?: HeadersInit) => {
+  const result = new Headers(headers)
+  const accessToken = getAccessToken()
+  if (accessToken) result.set('Authorization', `Bearer ${accessToken}`)
+  return result
 }
 
 // 3. fetch option types
@@ -30,6 +39,7 @@ const baseFetch = <T>(url: string, fetchOptions: FetchOptionType): Promise<T> =>
     baseFetchOptions,
     fetchOptions,
   )
+  options.headers = withAuthorization(options.headers)
 
   // 6. Build the URL
   let urlWithPrefix = `${apiPrefix}${url.startsWith('/') ? url : `/${url}`}`
@@ -74,6 +84,8 @@ const baseFetch = <T>(url: string, fetchOptions: FetchOptionType): Promise<T> =>
           if (json.code === httpCode.success) {
             resolve(json)
           } else {
+            // The token was rejected (expired or revoked), so sign the user out
+            if (json.code === httpCode.unauthorized) clearCredential()
             Message.error(json.message)
             reject(new Error(json.message))
           }
@@ -94,6 +106,7 @@ export const ssePost = async (
 ) => {
   // 5.1 Build the base fetch request configuration
   const options = Object.assign({}, baseFetchOptions, { method: 'POST' }, fetchOptions)
+  options.headers = withAuthorization(options.headers)
 
   // 5.2 Build the request URL
   const urlWithPrefix = `${apiPrefix}${url.startsWith('/') ? url : `/${url}`}`
@@ -104,6 +117,7 @@ export const ssePost = async (
 
   // 5.4 Send the fetch request and handle the streaming event response
   const response = await globalThis.fetch(urlWithPrefix, options as RequestInit)
+  if (response.status === 401) clearCredential()
   return handleStream(response, onData)
 }
 
@@ -178,6 +192,8 @@ export const upload = <T>(url: string, options: Record<string, any> = {}): Promi
     ...options,
     headers: { ...defaultOptions.headers, ...options.headers },
   }
+  const accessToken = getAccessToken()
+  if (accessToken) options.headers.Authorization = `Bearer ${accessToken}`
 
   // 3. Create a promise and upload the file with xhr
   return new Promise((resolve, reject) => {
@@ -202,6 +218,7 @@ export const upload = <T>(url: string, options: Record<string, any> = {}): Promi
         if (xhr.status === 200) {
           resolve(xhr.response)
         } else {
+          if (xhr.status === 401) clearCredential()
           reject(xhr)
         }
       }

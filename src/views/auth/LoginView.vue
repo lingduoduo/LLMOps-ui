@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { DEV_LOGIN_ENABLED, endDevSession, passwordLogin } from '@/services/auth'
+import { DEV_LOGIN_ENABLED, passwordLogin } from '@/services/auth'
 import { useAccountStore } from '@/stores/account'
+import { clearCredential } from '@/utils/auth'
 
 // Defined in script so production builds drop the text along with the dev login.
 const devHint = import.meta.env.DEV ? 'Dev mode: sign in with username admin, password admin.' : ''
@@ -30,7 +31,7 @@ const login = async () => {
       target && target.matched.length && !target.meta.public ? target.fullPath : '/space/apps'
     await router.replace(destination)
   } catch (cause) {
-    endDevSession()
+    clearCredential()
     accountStore.clear()
     error.value = cause instanceof Error ? cause.message : 'Unable to sign in. Please try again.'
   } finally {
