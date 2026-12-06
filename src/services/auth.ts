@@ -1,4 +1,5 @@
 import { post } from '@/utils/request'
+import { clearCredential, getAccessToken, setCredential, type Credential } from '@/utils/auth'
 import type { BaseResponse } from '@/models/base'
 import type { GetCurrentUserResponse } from '@/models/account'
 
@@ -7,7 +8,7 @@ import type { GetCurrentUserResponse } from '@/models/account'
 export const DEV_LOGIN_ENABLED = import.meta.env.DEV
 const DEV_USERNAME = 'admin'
 const DEV_PASSWORD = 'admin'
-const DEV_SESSION_KEY = 'llmops.dev-session'
+const DEV_ACCESS_TOKEN = 'dev-admin-token'
 export const DEV_ACCOUNT: GetCurrentUserResponse['data'] = {
   id: 'dev-admin',
   name: 'Admin (dev)',
@@ -15,24 +16,26 @@ export const DEV_ACCOUNT: GetCurrentUserResponse['data'] = {
   avatar: '',
 }
 
-export const isDevSession = () =>
-  DEV_LOGIN_ENABLED && sessionStorage.getItem(DEV_SESSION_KEY) === 'true'
-
-export const endDevSession = () => sessionStorage.removeItem(DEV_SESSION_KEY)
+export const isDevSession = () => DEV_LOGIN_ENABLED && getAccessToken() === DEV_ACCESS_TOKEN
 
 export const passwordLogin = async (email: string, password: string) => {
   if (DEV_LOGIN_ENABLED && email === DEV_USERNAME && password === DEV_PASSWORD) {
-    sessionStorage.setItem(DEV_SESSION_KEY, 'true')
+    setCredential({
+      access_token: DEV_ACCESS_TOKEN,
+      expire_at: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
+    })
     return
   }
-  // The backend keeps the session in a cookie, which every request sends.
-  await post<BaseResponse<unknown>>('/auth/password-login', { body: { email, password } })
+  const response = await post<BaseResponse<Credential>>('/auth/password-login', {
+    body: { email, password },
+  })
+  setCredential(response.data)
 }
 
 export const logout = async () => {
-  if (isDevSession()) {
-    endDevSession()
-    return
+  try {
+    if (!isDevSession()) await post<BaseResponse<null>>('/auth/logout')
+  } finally {
+    clearCredential()
   }
-  await post<BaseResponse<null>>('/auth/logout')
 }

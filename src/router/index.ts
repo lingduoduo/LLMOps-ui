@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { isLogin } from '@/utils/auth'
+import { isLogin, SESSION_CLEARED_EVENT } from '@/utils/auth'
 import { useAccountStore } from '@/stores/account'
 import DefaultLayout from '@/views/layouts/DefaultLayout.vue'
 import BlankLayout from '@/views/layouts/BlankLayout.vue'
@@ -134,6 +134,9 @@ const router = createRouter({
   ],
 })
 
+// True while the guard confirms the session with the backend; the guard redirects itself then.
+let verifyingSession = false
+
 router.beforeEach(async (to) => {
   if (to.meta.public) {
     if (to.name === 'auth-login' && isLogin()) return { name: 'space-apps-list' }
@@ -141,14 +144,29 @@ router.beforeEach(async (to) => {
   }
   const toLogin = { name: 'auth-login', query: { redirect: to.fullPath } }
   if (!isLogin()) return toLogin
-  // Confirm the cookie session once by loading the account.
+  // A stored token can be revoked server-side, so confirm it once by loading the account.
   const accountStore = useAccountStore()
   if (accountStore.account) return
+  verifyingSession = true
   try {
     await accountStore.load()
   } catch {
-    // Failures (e.g. backend down) keep the user here and let the layout show the error.
+    // A 401 clears the credential; other failures (e.g. backend down) keep the session and
+    // let the layout show the error.
     if (!isLogin()) return toLogin
+  } finally {
+    verifyingSession = false
+  }
+})
+
+// Send the user to the login page when the session ends, remembering where they were.
+window.addEventListener(SESSION_CLEARED_EVENT, () => {
+  useAccountStore().clear()
+  if (!verifyingSession && router.currentRoute.value.name !== 'auth-login') {
+    void router.replace({
+      name: 'auth-login',
+      query: { redirect: router.currentRoute.value.fullPath },
+    })
   }
 })
 

@@ -48,14 +48,17 @@ it('registers Arco components and icons globally and mounts the app', async () =
   expect(app.component('AButton')).toBeDefined()
   expect(app.component('AAvatar')).toBeDefined()
   expect(app.component('IconUser')).toBeDefined()
-  // isLogin() always returns true for now, so the root URL opens the home page.
-  expect(router.currentRoute.value.name).toBe('pages-home')
+  // Signed out, so the router guard sends the visitor to the login page.
+  expect(router.currentRoute.value.name).toBe('auth-login')
+  expect(document.body.textContent).toContain('Sign in to LLMOps')
 })
 
 it('renders Arco components used by templates', async () => {
   document.body.innerHTML = '<div id="app"></div>'
   app = (await import('@/main')).default
   const { default: router } = await import('@/router')
+  const { setCredential } = await import('@/utils/auth')
+  setCredential({ access_token: 't', expire_at: Math.floor(Date.now() / 1000) + 3600 })
   await router.push('/about')
   await flushPromises()
 
